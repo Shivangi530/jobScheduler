@@ -35,7 +35,7 @@ public class ApiKeyFilter extends OncePerRequestFilter {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
-        UserContext.set(userOpt.get().getId());
+        UserContext.set(userOpt.get());
         try {
             filterChain.doFilter(request, response);
         } finally {

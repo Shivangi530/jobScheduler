@@ -1,13 +1,15 @@
 package com.task.jobscheduler.security;
 
-public class UserContext {
-    private static final ThreadLocal<Integer> currentUser = new ThreadLocal<>();
+import com.task.jobscheduler.pojo.UserPojo;
 
-    public static void set(Integer userId) {
-        currentUser.set(userId);
+public class UserContext {
+    private static final ThreadLocal<UserPojo> currentUser = new ThreadLocal<>();
+
+    public static void set(UserPojo user) {
+        currentUser.set(user);
     }
 
-    public static Integer get() {
+    public static UserPojo get() {
         return currentUser.get();
     }
 

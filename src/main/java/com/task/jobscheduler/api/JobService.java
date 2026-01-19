@@ -2,7 +2,11 @@ package com.task.jobscheduler.api;
 
 import com.task.jobscheduler.dao.JobRepository;
 import com.task.jobscheduler.model.enums.JobStatus;
+import com.task.jobscheduler.model.form.JobForm;
 import com.task.jobscheduler.pojo.JobPojo;
+import com.task.jobscheduler.pojo.UserPojo;
+import com.task.jobscheduler.security.UserContext;
+
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -13,9 +17,8 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.task.jobscheduler.api.metrics.MetricsService;
 
 @Service
 @Slf4j
@@ -24,46 +27,41 @@ public class JobService{
     @Autowired
     private JobRepository jobRepository;
 
-    @Autowired
-    private RateLimiterService rateLimiterService;
+    @Autowired(required = false)
+    private MetricsService metricsService;
 
-    @Autowired
-    private MeterRegistry meterRegistry;
-
-    private final Counter jobsSubmitted = Counter.builder("jobs.submitted").register(meterRegistry);
-    private final Counter jobsCompleted = Counter.builder("jobs.completed").register(meterRegistry);
-    private final Counter jobsFailed = Counter.builder("jobs.failed").register(meterRegistry);
-
-    public JobPojo submitJob(Integer userId, String payload, String idempotencyKey) {
-        if (!rateLimiterService.canSubmitJob(userId)) {
-            throw new RuntimeException("Rate limit exceeded");
-        }
-
-        if (idempotencyKey != null) {
-            Optional<JobPojo> existing = jobRepository.findByIdempotencyKey(idempotencyKey);
+    public JobPojo submitJob(JobForm form) {
+        UserPojo user = UserContext.get();
+        if (form.getIdempotencyKey() != null) {
+            Optional<JobPojo> existing = jobRepository.findByUserIdAndIdempotencyKey(user.getId(),form.getIdempotencyKey());
             if (existing.isPresent()) {
-                log.info("Job already exists for idempotencyKey: {}", idempotencyKey);
+                log.info("Job already exists for idempotencyKey: {}", form);
                 return existing.get();
             }
         }
 
+        ZonedDateTime oneMinuteAgo = ZonedDateTime.now().minusMinutes(1);
+        long jobsLastMin = jobRepository.countByUserIdAndCreatedAtAfter(user.getId(), oneMinuteAgo);
+        if (jobsLastMin >= user.getRateLimitPerMinute()) {
+            throw new RuntimeException("Rate limit exceeded");
+        }
+
+        Long jobsInProgress = jobRepository.countByUserIdAndStatus(user.getId(), JobStatus.RUNNING);
+        if (jobsInProgress >= user.getMaxConcurrentJobs()) {
+            throw new RuntimeException("Max concurrent jobs exceeded");
+        }
         JobPojo job = new JobPojo();
-        job.setUserId(userId);
-        job.setPayload(payload);
-        job.setIdempotencyKey(idempotencyKey);
+        job.setUserId(user.getId());
+        job.setPayload(form.getPayload());
+        job.setIdempotencyKey(form.getIdempotencyKey());
         job.setStatus(JobStatus.PENDING);
         job.setRetryCount(0);
         job.setMaxRetries(3);
 
         JobPojo saved = jobRepository.save(job);
-        rateLimiterService.jobSubmitted(userId);
-        jobsSubmitted.increment();
-        log.info("Job submitted: id={}, userId={}", saved.getId(), userId);
+        log.info("JOB_SUBMITTED jobId={} user={}",job.getId(), user.getUsername());
+        if (metricsService != null) metricsService.incrementTotalJobs();
         return saved;
-    }
-
-    public JobPojo getJobStatus(Integer jobId) {
-        return jobRepository.findById(jobId);
     }
 
     @Transactional
@@ -86,33 +84,6 @@ public class JobService{
             }
         }
         return null;
-    }
-
-    @Transactional
-    public void completeJob(Integer jobId) {
-        JobPojo job = jobRepository.findById(jobId).orElseThrow(() -> new RuntimeException("Job not found"));
-        job.setStatus(JobStatus.COMPLETED);
-        job.setCompletedAt(ZonedDateTime.now());
-        jobRepository.save(job);
-        rateLimiterService.jobCompleted(job.getUserId());
-        jobsCompleted.increment();
-        log.info("Job completed: id={}", jobId);
-    }
-
-    @Transactional
-    public void failJob(Integer jobId, String errorMessage) {
-        JobPojo job = jobRepository.findById(jobId).orElseThrow(() -> new RuntimeException("Job not found"));
-        if (job.getRetryCount() >= job.getMaxRetries()) {
-            job.setStatus(JobStatus.DEAD_LETTER);
-            rateLimiterService.jobCompleted(job.getUserId()); // release the slot
-            log.error("Job moved to DLQ: id={}, error={}", jobId, errorMessage);
-        } else {
-            job.setStatus(JobStatus.PENDING);
-            log.warn("Job failed, retrying: id={}, retry={}, error={}", jobId, job.getRetryCount(), errorMessage);
-        }
-        job.setErrorMessage(errorMessage);
-        jobRepository.save(job);
-        jobsFailed.increment();
     }
 
     public List<JobPojo> getAllJobs() {
