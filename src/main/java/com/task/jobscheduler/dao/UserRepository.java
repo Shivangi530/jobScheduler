@@ -7,4 +7,5 @@ import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<UserPojo,Integer> {
     Optional<UserPojo> findByApiKey(String apiKey);
+    Optional<UserPojo> findByUsername(String username);
 }

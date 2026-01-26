@@ -7,18 +7,14 @@ import com.task.jobscheduler.model.form.JobForm;
 import com.task.jobscheduler.pojo.JobPojo;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 
 @RestController
 @RequestMapping("/api/jobs")
 public class JobController {
+
 
     @Autowired
     private JobService jobService;
@@ -38,12 +34,14 @@ public class JobController {
 
     @GetMapping("/{id}")
     public JobPojo getJobStatus(@PathVariable Integer id) {
-        return jobService.getJobStatus(id);
+        Integer userId = userService.getCurrentUserId();
+        return jobService.getJobStatus(userId, id);
     }
 
     @GetMapping
     public List<JobPojo> getAllJobs(@RequestParam(required = false) JobStatus status) {
-        List<JobPojo> jobs = status != null ? jobService.getJobsByStatus(status) : jobService.getAllJobs();
+        Integer userId = userService.getCurrentUserId();
+        List<JobPojo> jobs = status != null ? jobService.getJobsByStatus(userId, status) : jobService.getAllJobs(userId);
         return jobs;
     }
 }

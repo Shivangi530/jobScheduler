@@ -1,11 +1,10 @@
 package com.task.jobscheduler.api;
 
 import com.task.jobscheduler.dao.JobRepository;
+import com.task.jobscheduler.dao.UserRepository;
 import com.task.jobscheduler.model.enums.JobStatus;
-import com.task.jobscheduler.model.form.JobForm;
 import com.task.jobscheduler.pojo.JobPojo;
 import com.task.jobscheduler.pojo.UserPojo;
-import com.task.jobscheduler.security.UserContext;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,10 +14,9 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.beans.factory.annotation.Autowired;
 import com.task.jobscheduler.api.metrics.MetricsService;
+import com.task.jobscheduler.config.ApplicationProperties;
 
 @Service
 @Slf4j
@@ -27,36 +25,45 @@ public class JobService{
     @Autowired
     private JobRepository jobRepository;
 
+    @Autowired
+    private UserRepository userRepository;
+
     @Autowired(required = false)
     private MetricsService metricsService;
 
-    public JobPojo submitJob(JobForm form) {
-        UserPojo user = UserContext.get();
-        if (form.getIdempotencyKey() != null) {
-            Optional<JobPojo> existing = jobRepository.findByUserIdAndIdempotencyKey(user.getId(),form.getIdempotencyKey());
+    @Autowired
+    private ApplicationProperties appProperties;    
+
+    public JobPojo submitJob(Integer userId, String payload, String idempotencyKey) {
+        Optional<UserPojo> userOpt = userRepository.findById(userId);
+        if (userOpt.isEmpty()) {
+            throw new RuntimeException("User not found");
+        }
+        UserPojo user = userOpt.get();
+        if (idempotencyKey != null) {
+            Optional<JobPojo> existing = jobRepository.findByUserIdAndIdempotencyKey(user.getId(), idempotencyKey);
             if (existing.isPresent()) {
-                log.info("Job already exists for idempotencyKey: {}", form);
+                log.info("Job already exists for idempotencyKey: {}", idempotencyKey);
                 return existing.get();
             }
         }
 
         ZonedDateTime oneMinuteAgo = ZonedDateTime.now().minusMinutes(1);
         long jobsLastMin = jobRepository.countByUserIdAndCreatedAtAfter(user.getId(), oneMinuteAgo);
-        if (jobsLastMin >= user.getRateLimitPerMinute()) {
+        if (jobsLastMin >= appProperties.getRatePerMinute()) {
             throw new RuntimeException("Rate limit exceeded");
         }
 
         Long jobsInProgress = jobRepository.countByUserIdAndStatus(user.getId(), JobStatus.RUNNING);
-        if (jobsInProgress >= user.getMaxConcurrentJobs()) {
+        if (jobsInProgress >= appProperties.getMaxConcurrent()) {
             throw new RuntimeException("Max concurrent jobs exceeded");
         }
         JobPojo job = new JobPojo();
         job.setUserId(user.getId());
-        job.setPayload(form.getPayload());
-        job.setIdempotencyKey(form.getIdempotencyKey());
+        job.setPayload(payload);
+        job.setIdempotencyKey(idempotencyKey);
         job.setStatus(JobStatus.PENDING);
         job.setRetryCount(0);
-        job.setMaxRetries(3);
 
         JobPojo saved = jobRepository.save(job);
         log.info("JOB_SUBMITTED jobId={} user={}",job.getId(), user.getUsername());
@@ -86,11 +93,24 @@ public class JobService{
         return null;
     }
 
-    public List<JobPojo> getAllJobs() {
-        return jobRepository.findAll();
+    public List<JobPojo> getAllJobs(Integer userId) {
+        return jobRepository.findByUserId(userId);
     }
 
-    public List<JobPojo> getJobsByStatus(JobStatus status) {
-        return jobRepository.findByStatus(status);
+    public List<JobPojo> getJobsByStatus(Integer userId, JobStatus status) {
+        return jobRepository.findByUserIdAndStatus(userId, status);
+    }
+
+    public JobPojo getJobStatus(Integer userId, Integer jobId) {
+        Optional<UserPojo> userOpt = userRepository.findById(userId);
+        if (userOpt.isEmpty()) {
+            throw new RuntimeException("User not found");
+        }
+        Optional<JobPojo> job = jobRepository.findById(jobId);
+        if (job.isPresent() && job.get().getUserId().equals(userId)) {
+            return job.get();
+        } else {
+            throw new RuntimeException("Job not found or access denied");
+        }
     }
 }

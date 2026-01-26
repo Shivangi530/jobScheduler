@@ -1,6 +1,7 @@
 package com.task.jobscheduler.api;
 
 import com.task.jobscheduler.api.metrics.MetricsService;
+import com.task.jobscheduler.config.ApplicationProperties;
 import com.task.jobscheduler.dao.JobRepository;
 import com.task.jobscheduler.model.enums.JobStatus;
 import com.task.jobscheduler.pojo.JobPojo;
@@ -22,8 +23,10 @@ public class JobWorker {
     @Autowired
     private JobRepository jobRepository;
     @Autowired(required = false)
-    private MetricsService
-     metricsService;
+    private MetricsService metricsService;
+    @Autowired
+    private ApplicationProperties appProperties;
+    
 
     @Scheduled(fixedDelay = 5000)
     public void runWorker() {
@@ -59,9 +62,8 @@ public class JobWorker {
             JobPojo fresh = jobRepository.findById(job.getId()).orElse(job);
             int retries = (fresh.getRetryCount() == null ? 0 : fresh.getRetryCount()) + 1;
             fresh.setRetryCount(retries);
-            fresh.setErrorMessage(ex.getMessage());
 
-            if (retries > (fresh.getMaxRetries() == null ? 3 : fresh.getMaxRetries())) {
+            if (retries > (appProperties.getMaxRetries())) {
                 fresh.setStatus(JobStatus.DEAD_LETTER);
                 log.warn("JOB_MOVED_DLQ jobId={} retries={}", fresh.getId(), retries);
                 if (metricsService != null) metricsService.incrementFailedJobs();

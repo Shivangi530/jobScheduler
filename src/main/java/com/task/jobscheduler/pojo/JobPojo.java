@@ -10,20 +10,22 @@ import java.time.ZonedDateTime;
 @Getter
 @Setter
 @Entity
-@Table
+@Table( uniqueConstraints = {
+        @UniqueConstraint(columnNames = {"userId", "idempotencyKey"})
+})
 public class JobPojo extends AbstractPojo{
     @Id
-    @GeneratedValue(strategy = GenerationType.TABLE)
+    @GeneratedValue(strategy = GenerationType.AUTO)
     private Integer id;
     @Column(nullable = false)
     private Integer userId;
+    @Column(columnDefinition = "TEXT")
     private String payload;
     @Enumerated(EnumType.STRING)
     private JobStatus status = JobStatus.PENDING;
     private Integer retryCount = 0;
-    private Integer maxRetries = 3;
+    @Column(nullable = false)
     private String idempotencyKey;
     private ZonedDateTime leasedAt;
     private ZonedDateTime completedAt;
-    private String errorMessage;
 }

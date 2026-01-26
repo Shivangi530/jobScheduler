@@ -11,8 +11,6 @@ import org.springframework.stereotype.Repository;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.data.repository.query.Param;
-import org.springframework.data.jpa.repository.Query;
 
 @Repository
 public interface JobRepository extends JpaRepository<JobPojo, Integer> {
@@ -27,6 +25,10 @@ public interface JobRepository extends JpaRepository<JobPojo, Integer> {
     List<JobPojo> findTop5ByStatusOrderByCreatedAtAsc(JobStatus status);
 
     List<JobPojo> findByStatus(JobStatus status);
+
+    List<JobPojo> findByUserId(Integer userId);
+
+    List<JobPojo> findByUserIdAndStatus(Integer userId, JobStatus status);
 
     @Modifying
     @Query("update JobPojo j set j.status = 'RUNNING', j.leasedAt = :now where j.id = :jobId and j.status = 'PENDING'")
