@@ -1,6 +1,7 @@
 package com.task.jobscheduler.controller;
 
 import com.task.jobscheduler.api.JobService;
+import com.task.jobscheduler.api.RateLimiterService;
 import com.task.jobscheduler.api.UserService;
 import com.task.jobscheduler.model.enums.JobStatus;
 import com.task.jobscheduler.model.form.JobForm;
@@ -9,6 +10,8 @@ import com.task.jobscheduler.pojo.JobPojo;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -22,14 +25,23 @@ public class JobController {
     @Autowired
     private UserService userService;
 
-    @PostMapping
-    public JobPojo submitJob(@RequestBody JobForm request) {
-        Integer userId = userService.getCurrentUserId();
+    @Autowired
+    private RateLimiterService rateLimiterService;
 
+    @PostMapping
+    public ResponseEntity<?> submitJob(@RequestBody JobForm request) {
+        Integer userId = userService.getCurrentUserId();
+        if (!rateLimiterService.canSubmitJob(userId)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body("Rate limit exceeded");
+        }
+        
         String payload = request.getPayload();
         String idempotencyKey = request.getIdempotencyKey();
         JobPojo job = jobService.submitJob(userId, payload, idempotencyKey);
-        return job;
+
+        rateLimiterService.jobSubmitted(userId);
+        
+        return ResponseEntity.ok("Job submitted with ID: " + job.getId());
     }
 
     @GetMapping("/{id}")

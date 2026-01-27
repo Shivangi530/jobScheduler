@@ -1,20 +1,20 @@
 package com.task.jobscheduler.config;
 
+import lombok.Getter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-
-import lombok.Getter;
 
 @Component
 @Getter
 public class ApplicationProperties {
-    @Value("${db.name}")
-    private String dbName;
 
-    @Value("${db.user}")
+    @Value("${spring.datasource.url}")
+    private String dbUrl;
+
+    @Value("${spring.datasource.username}")
     private String dbUser;
 
-    @Value("${db.password}")
+    @Value("${spring.datasource.password}")
     private String dbPassword;
 
     @Value("${job.max-retries}")
@@ -26,6 +26,6 @@ public class ApplicationProperties {
     @Value("${job.rate-per-minute}")
     private int ratePerMinute;
 
-    @Value("${job.lease-timeout-seconds}")
-    private int leaseTimeoutSeconds;
+    @Value("${job.lease-timeout-minutes}")
+    private int leaseTimeoutMinutes;
 }

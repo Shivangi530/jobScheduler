@@ -1,4 +1,4 @@
-package com.task.jobscheduler.api.metrics;
+package com.task.jobscheduler.api;
 
 import org.springframework.stereotype.Service;
 

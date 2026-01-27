@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Job Scheduler Dashboard</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <style>
+        .metric-card { border-left: 5px solid; transition: transform 0.2s; }
+        .metric-card:hover { transform: translateY(-5px); }
+        .metric-total { border-left-color: #0d6efd; }
+        .metric-failed { border-left-color: #dc3545; }
+        .status-badge { width: 100px; }
+    </style>
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-dark bg-dark mb-4 shadow">
+        <div class="container">
+            <span class="navbar-brand mb-0 h1">🚀 Job Scheduler Pro</span>
+            <div th:if="${runningJobs != null}" class="text-light small">
+                Status: <span class="badge bg-success">Authenticated</span>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card metric-card metric-total shadow-sm">
+                    <div class="card-body">
+                        <h6 class="text-muted text-uppercase small fw-bold">System Total Jobs</h6>
+                        <h2 th:text="${totalCount}">0</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card metric-card metric-failed shadow-sm">
+                    <div class="card-body">
+                        <h6 class="text-muted text-uppercase small fw-bold">System Failed Jobs</h6>
+                        <h2 th:text="${failedCount}">0</h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Your Job Activity</h5>
+                <button class="btn btn-outline-secondary btn-sm" onclick="location.reload()">Refresh</button>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Job ID</th>
+                            <th>Status</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="job : ${pendingJobs}">
+                            <td th:text="${job.id}">ID</td>
+                            <td><span class="badge bg-warning text-dark status-badge">PENDING</span></td>
+                            <td>Waiting for worker...</td>
+                        </tr>
+                        <tr th:each="job : ${runningJobs}">
+                            <td th:text="${job.id}">ID</td>
+                            <td><span class="badge bg-primary status-badge">RUNNING</span></td>
+                            <td>Processing payload...</td>
+                        </tr>
+                        <tr th:each="job : ${completedJobs}">
+                            <td th:text="${job.id}">ID</td>
+                            <td><span class="badge bg-success status-badge">COMPLETED</span></td>
+                            <td class="text-muted small">Finished successfully</td>
+                        </tr>
+                        <tr th:each="job : ${failedJobs}">
+                            <td th:text="${job.id}">ID</td>
+                            <td><span class="badge bg-danger status-badge">FAILED</span></td>
+                            <td th:text="${job.errorMessage}" class="small text-danger">Error Detail</td>
+                        </tr>
+
+                        <tr th:if="${runningJobs == null and pendingJobs == null and failedJobs == null and completedJobs == null}">
+                            <td colspan="3" class="text-center py-5">
+                                <div class="mb-3 text-muted">No personal data found.</div>
+                                <button class="btn btn-primary" onclick="setDemoCookie()">
+                                    Demo: Set API Key Cookie
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Simple helper to help you test your cookie logic!
+        function setDemoCookie() {
+            const key = prompt("Enter your API Key:");
+            if (key) {
+                document.cookie = "X-API-Key=" + key + "; path=/";
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>

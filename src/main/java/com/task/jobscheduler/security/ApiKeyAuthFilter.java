@@ -34,6 +34,18 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String apiKey = request.getHeader(API_KEY_HEADER);
+        
+        if (apiKey == null || apiKey.isBlank()) {
+            jakarta.servlet.http.Cookie[] cookies = request.getCookies();
+            if (cookies != null) {
+                for (jakarta.servlet.http.Cookie cookie : cookies) {
+                    if (API_KEY_HEADER.equals(cookie.getName())) {
+                        apiKey = cookie.getValue();
+                        break;
+                    }
+                }
+            }
+        }
 
         if (apiKey == null || apiKey.isBlank()) {
             filterChain.doFilter(request, response);

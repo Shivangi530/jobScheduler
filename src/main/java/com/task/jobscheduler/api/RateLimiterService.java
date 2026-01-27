@@ -1,46 +1,59 @@
 package com.task.jobscheduler.api;
 
+import com.task.jobscheduler.config.ApplicationProperties;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import java.time.LocalDateTime;
+import java.time.ZonedDateTime;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class RateLimiterService {
 
+    @Autowired
+    private ApplicationProperties prop;
+
     private final ConcurrentHashMap<Integer, AtomicInteger> userConcurrentJobs = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Integer, LocalDateTime> userLastSubmit = new ConcurrentHashMap<>();
-    private final int maxConcurrent = 5;
-    private final int maxPerMinute = 10;
+    private final ConcurrentHashMap<Integer, Queue<ZonedDateTime>> userSubmissions = new ConcurrentHashMap<>();
 
     public boolean canSubmitJob(Integer userId) {
-        // Check concurrent jobs
-        AtomicInteger concurrent = userConcurrentJobs.computeIfAbsent(userId, k -> new AtomicInteger(0));
-        if (concurrent.get() >= maxConcurrent) {
+        System.out.println("userConcurrentJobs: " + userConcurrentJobs.toString());
+        System.out.println("userSubmissions: " + userSubmissions.toString());
+        Queue<ZonedDateTime> timestamps = userSubmissions.computeIfAbsent(userId, k -> new ConcurrentLinkedQueue<>());
+
+        ZonedDateTime cutoff = ZonedDateTime.now().minusMinutes(1);
+
+        while (!timestamps.isEmpty() && timestamps.peek().isBefore(cutoff)) {
+            timestamps.poll();
+        }
+
+        if (timestamps.size() >= prop.getRatePerMinute()) {
             return false;
         }
 
-        // Check rate limit
-        LocalDateTime last = userLastSubmit.get(userId);
-        if (last != null && last.isAfter(LocalDateTime.now().minusMinutes(1))) {
-            // Count submissions in last minute, but for simplicity, just check time
-            // In real impl, use a queue or counter
-            return false;
-        }
+        AtomicInteger running = userConcurrentJobs.computeIfAbsent(userId, k -> new AtomicInteger(0));
 
-        return true;
+        return running.get() < prop.getMaxConcurrent();
     }
 
+
     public void jobSubmitted(Integer userId) {
-        userConcurrentJobs.computeIfAbsent(userId, k -> new AtomicInteger(0)).incrementAndGet();
-        userLastSubmit.put(userId, LocalDateTime.now());
+        userConcurrentJobs
+                .computeIfAbsent(userId, k -> new AtomicInteger(0))
+                .incrementAndGet();
+
+        userSubmissions
+                .computeIfAbsent(userId, k -> new ConcurrentLinkedQueue<>())
+                .add(ZonedDateTime.now());
     }
 
     public void jobCompleted(Integer userId) {
-        AtomicInteger concurrent = userConcurrentJobs.get(userId);
-        if (concurrent != null) {
-            concurrent.decrementAndGet();
+        AtomicInteger running = userConcurrentJobs.get(userId);
+        if (running != null && running.get() > 0) {
+            running.decrementAndGet();
         }
     }
 }
